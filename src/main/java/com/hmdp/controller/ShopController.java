@@ -32,8 +32,8 @@ public class ShopController {
      * @return 商铺详情数据
      */
     @GetMapping("/{id}")
-    public Result queryShopById(@PathVariable("id") Long id) {
-        return Result.ok(shopService.queryById(id));
+    public Result queryById(@PathVariable Long id) {
+        return shopService.queryById(id); // 直接返回，不要再包！
     }
 
     /**

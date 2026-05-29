@@ -12,6 +12,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.utils.CacheClient;
 import com.hmdp.utils.RedisConstants;
 import com.hmdp.utils.RedisData;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,10 +36,10 @@ import static com.hmdp.utils.RedisConstants.*;
  */
 @Service
 public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IShopService {
-@Resource
-private StringRedisTemplate stringRedisTemplate;
-@Resource
-private CacheClient cacheClient;
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+    @Autowired
+    private CacheClient cacheClient;
 
     @Override
     @Transactional
@@ -53,17 +54,17 @@ private CacheClient cacheClient;
     }
 
     @Override
-    public Object queryById(Long id) {
+    public Result queryById(Long id) {
         // 解决缓存穿透
-        Shop shop = cacheClient
-                .queryWithPassThrough(CACHE_SHOP_KEY, id, Shop.class, this::getById, CACHE_SHOP_TTL, TimeUnit.MINUTES);
+        //Shop shop = cacheClient
+                //.queryWithPassThrough(CACHE_SHOP_KEY, id, Shop.class, this::getById, CACHE_SHOP_TTL, TimeUnit.MINUTES);
         // 互斥锁解决缓存击穿
         // Shop shop = cacheClient
         //         .queryWithMutex(CACHE_SHOP_KEY, id, Shop.class, this::getById, CACHE_SHOP_TTL, TimeUnit.MINUTES);
 
         // 逻辑过期解决缓存击穿
-        // Shop shop = cacheClient
-        //         .queryWithLogicalExpire(CACHE_SHOP_KEY, id, Shop.class, this::getById, 20L, TimeUnit.SECONDS);
+         Shop shop = cacheClient
+                .queryWithLogicalExpire(CACHE_SHOP_KEY, id, Shop.class, this::getById, 20L, TimeUnit.SECONDS);
 
         if (shop == null) {
             return Result.fail("店铺不存在！");
@@ -71,7 +72,7 @@ private CacheClient cacheClient;
         // 7.返回
         return Result.ok(shop);
 
-}
+    }
     public Shop queryWithMutex(Long id)  {
         String key = CACHE_SHOP_KEY + id;
         // 1、从redis中查询商铺缓存
@@ -162,30 +163,30 @@ private CacheClient cacheClient;
         redisData.setExpireTime(LocalDateTime.now().plusSeconds(expireTime));
         stringRedisTemplate.opsForValue().set(CACHE_SHOP_KEY+id,JSONUtil.toJsonStr(redisData));
     }
-  private boolean tryLock(String key){
-    Boolean flag=stringRedisTemplate.opsForValue().setIfAbsent(key, "1");
-    return BooleanUtil.isTrue(flag);
-}
-private void unLock(String key){
-    stringRedisTemplate.delete(key);
-}
-public Shop queryWithPassThrough(Long id){
-    String key= CACHE_SHOP_KEY+id;
-    String shopJson=stringRedisTemplate.opsForValue().get(key);
-    if(StrUtil.isNotBlank(shopJson)){
-        Shop shop = JSONUtil.toBean(shopJson, Shop.class);
+    private boolean tryLock(String key){
+        Boolean flag=stringRedisTemplate.opsForValue().setIfAbsent(key, "1");
+        return BooleanUtil.isTrue(flag);
+    }
+    private void unLock(String key){
+        stringRedisTemplate.delete(key);
+    }
+    public Shop queryWithPassThrough(Long id){
+        String key= CACHE_SHOP_KEY+id;
+        String shopJson=stringRedisTemplate.opsForValue().get(key);
+        if(StrUtil.isNotBlank(shopJson)){
+            Shop shop = JSONUtil.toBean(shopJson, Shop.class);
+            return shop;
+        }
+        if(shopJson!=null){
+            return null;
+        }
+        Shop shop=getById( id);
+        if(shop == null){
+            stringRedisTemplate.opsForValue().set(key,"", CACHE_NULL_TTL,TimeUnit.MINUTES);
+            return null;
+        }
+        stringRedisTemplate.opsForValue().set(key,JSONUtil.toJsonStr(shop),RedisConstants.CACHE_SHOP_TTL, TimeUnit.MINUTES);
         return shop;
-    }
-    if(shopJson!=null){
-        return null;
-    }
-    Shop shop=getById( id);
-    if(shop == null){
-        stringRedisTemplate.opsForValue().set(key,"", CACHE_NULL_TTL,TimeUnit.MINUTES);
-        return null;
-    }
-    stringRedisTemplate.opsForValue().set(key,JSONUtil.toJsonStr(shop),RedisConstants.CACHE_SHOP_TTL, TimeUnit.MINUTES);
-    return shop;
 
-}
     }
+}
