@@ -56,6 +56,13 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
 
     @PostConstruct
     private void init() {
+        // 确保秒杀流的消费组存在，避免首次启动时 XREADGROUP 报 NOGROUP
+        try {
+            stringRedisTemplate.opsForStream().createGroup("stream.orders", ReadOffset.from("0"), "g1");
+        } catch (Exception e) {
+            // BUSYGROUP：消费组已存在，说明之前创建过，忽略即可
+            log.debug("消费组g1已存在");
+        }
         SECKILL_ORDER_EXECUTOR.submit(new VoucherOrderHandler());
     }
 

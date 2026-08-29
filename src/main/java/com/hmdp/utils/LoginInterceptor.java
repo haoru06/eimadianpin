@@ -22,4 +22,10 @@ public class LoginInterceptor implements HandlerInterceptor {
 
         return true;
     }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+        // 请求结束后清理ThreadLocal，防止Tomcat线程池复用线程导致用户信息串号
+        UserHolder.removeUser();
+    }
 }
