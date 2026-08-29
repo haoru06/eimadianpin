@@ -25,3 +25,11 @@ mybatis-plus:
 logging:
   level:
     com.hmdp: debug
+# AI模块配置：任何OpenAI协议兼容的大模型服务均可（GLM/DeepSeek/OpenAI/本地服务）
+# 示例(智谱GLM): base-url: https://open.bigmodel.cn/api/paas/v4  model: glm-4-flash
+ai:
+  base-url: http://127.0.0.1:18080/v1
+  api-key: test-key
+  model: mock-model
+  max-iterations: 6
+  memory-size: 16
