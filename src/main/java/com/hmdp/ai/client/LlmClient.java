@@ -53,6 +53,13 @@ public class LlmClient {
             throw new RuntimeException("LLM服务响应异常: " + StrUtil.brief(resp, 200));
         }
         JSONObject message = choices.getJSONObject(0).getJSONObject("message");
-        return JSONUtil.toBean(message, Map.class);
+        Map<String, Object> result = JSONUtil.toBean(message, Map.class);
+        // OpenAI兼容服务在仅返回tool_calls时通常会把content设为null。
+        // 统一成Java null，避免调用方将JSONNull强转为String。
+        Object content = result.get("content");
+        if (content != null && "null".equalsIgnoreCase(content.toString())) {
+            result.put("content", null);
+        }
+        return result;
     }
 }

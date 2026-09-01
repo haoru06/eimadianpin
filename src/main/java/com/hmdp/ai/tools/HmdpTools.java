@@ -6,10 +6,12 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmdp.entity.Blog;
 import com.hmdp.entity.Shop;
 import com.hmdp.entity.ShopType;
+import com.hmdp.entity.SeckillVoucher;
 import com.hmdp.entity.Voucher;
 import com.hmdp.service.IBlogService;
 import com.hmdp.service.IShopService;
 import com.hmdp.service.IShopTypeService;
+import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IVoucherService;
 import org.springframework.data.geo.Circle;
 import org.springframework.data.geo.Distance;
@@ -46,6 +48,9 @@ public class HmdpTools {
     private IVoucherService voucherService;
 
     @Resource
+    private ISeckillVoucherService seckillVoucherService;
+
+    @Resource
     private IBlogService blogService;
 
     @Resource
@@ -72,12 +77,12 @@ public class HmdpTools {
     public AgentTool searchShops() {
         return new AgentTool() {
             public String name() { return "searchShops"; }
-            public String description() { return "按条件搜索商铺，返回最多5家(按销量降序)。参数可任意组合：keyword店铺名关键字、typeId商铺类型id、maxPrice人均价格上限(元)"; }
+            public String description() { return "按条件搜索商铺，返回最多5家(按销量降序)。参数可任意组合：keyword店铺名关键字、typeId商铺类型id、maxPrice人均价格上限(元)，没有价格上限时请省略maxPrice，不要传0"; }
             public Map<String, Object> parameters() {
                 Map<String, Object> props = new HashMap<>();
                 props.put("keyword", prop("string", "店铺名关键字，可为空"));
                 props.put("typeId", prop("integer", "商铺类型id，可先调用listShopTypes获得，可为空"));
-                props.put("maxPrice", prop("integer", "人均价格上限，单位元，可为空"));
+                props.put("maxPrice", prop("integer", "人均价格上限，单位元；没有上限时省略，不要传0"));
                 return schema(props);
             }
             public String execute(Map<String, Object> args) {
@@ -116,7 +121,7 @@ public class HmdpTools {
                 Double x = dbl(args.get("x"));
                 Double y = dbl(args.get("y"));
                 Double distKm = dbl(args.get("distanceKm"));
-                if (distKm == null) {
+                if (distKm == null || distKm <= 0) {
                     distKm = 5.0;
                 }
                 Distance distance = new Distance(distKm, Metrics.KILOMETERS);
@@ -166,14 +171,26 @@ public class HmdpTools {
                 if (vouchers.isEmpty()) {
                     return "该店铺暂无优惠券";
                 }
+                // Voucher.stock是@TableField(exist=false)，秒杀券真实库存在tb_seckill_voucher
+                Map<Long, Integer> stockMap = new HashMap<>();
+                List<Long> voucherIds = new ArrayList<>();
+                for (Voucher v : vouchers) {
+                    voucherIds.add(v.getId());
+                }
+                for (SeckillVoucher sv : seckillVoucherService.listByIds(voucherIds)) {
+                    stockMap.put(sv.getVoucherId(), sv.getStock());
+                }
                 StringBuilder sb = new StringBuilder("[");
                 for (Voucher v : vouchers) {
+                    String stockStr = v.getType() != null && v.getType() == 1
+                            ? String.valueOf(stockMap.getOrDefault(v.getId(), 0))
+                            : "不限库存";
                     sb.append("{id:").append(v.getId())
                       .append(",title:'").append(v.getTitle())
                       .append("',pay:").append(v.getPayValue() == null ? 0 : v.getPayValue() / 100.0)
                       .append("元,value:").append(v.getActualValue() == null ? 0 : v.getActualValue() / 100.0)
                       .append("元,type:").append(v.getType() == 1 ? "秒杀券" : "普通券")
-                      .append(",stock:").append(v.getStock()).append("},");
+                      .append(",stock:").append(stockStr).append("},");
                 }
                 return sb.append("]").toString();
             }
@@ -252,7 +269,9 @@ public class HmdpTools {
 
     private Long lng(Object o) {
         try {
-            return o == null ? null : Long.valueOf(o.toString().split("\\.")[0].replaceAll("[^0-9-]", ""));
+            if (o == null) return null;
+            long value = Long.valueOf(o.toString().split("\\.")[0].replaceAll("[^0-9-]", ""));
+            return value > 0 ? value : null;
         } catch (Exception e) {
             return null;
         }

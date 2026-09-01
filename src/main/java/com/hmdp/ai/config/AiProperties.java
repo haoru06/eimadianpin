@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 public class AiProperties {
 
     /** OpenAI兼容服务地址，如 https://open.bigmodel.cn/api/paas/v4 */
-    private String baseUrl = "http://127.0.0.1:18080/v1";
+    private String baseUrl = "http://127.0.0.1:18081/v1";
 
     /** API Key */
     private String apiKey = "test-key";

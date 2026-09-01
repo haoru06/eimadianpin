@@ -89,7 +89,7 @@ public class AgentService {
                 JSONObject function = call.getJSONObject("function");
                 String name = function.getStr("name");
                 String result = executeTool(name, function.getStr("arguments", "{}"));
-                toolTrace.add(name + " → " + StrUtil.brief(result, 120));
+                toolTrace.add(name);
                 messages.add(toolMessage(callId, result));
             }
         }
@@ -136,31 +136,43 @@ public class AgentService {
 
     private List<Map<String, Object>> loadMemory(String sessionId) {
         String json = stringRedisTemplate.opsForValue().get(SESSION_KEY + sessionId);
+        List<Map<String, Object>> messages = new ArrayList<>();
+        messages.add(message("system", SYSTEM_PROMPT, null));
         if (StrUtil.isBlank(json)) {
-            List<Map<String, Object>> messages = new ArrayList<>();
-            messages.add(message("system", SYSTEM_PROMPT, null));
             return messages;
         }
-        List<Map<String, Object>> messages = new ArrayList<>();
         for (Object o : JSONUtil.parseArray(json)) {
             JSONObject jo = (JSONObject) o;
-            Map<String, Object> m = new HashMap<>();
-            m.put("role", jo.getStr("role"));
-            m.put("content", jo.getStr("content"));
-            if (jo.containsKey("tool_calls")) {
-                m.put("tool_calls", toToolCalls(jo.get("tool_calls")));
+            String role = jo.getStr("role");
+            if ("system".equals(role) || "tool".equals(role) || jo.containsKey("tool_calls")) {
+                continue;
             }
-            messages.add(m);
+            String content = jo.getStr("content");
+            if (StrUtil.isNotBlank(content)) {
+                messages.add(message(role, content, null));
+            }
         }
         return messages;
     }
 
     private void saveMemory(String sessionId, List<Map<String, Object>> messages) {
+        // 只跨请求保存普通对话，避免模型网关重复解析旧的工具调用协议消息
+        List<Map<String, Object>> clean = new ArrayList<>();
+        for (Map<String, Object> m : messages) {
+            String role = (String) m.get("role");
+            if ("tool".equals(role) || m.containsKey("tool_calls")) {
+                continue;
+            }
+            String content = (String) m.get("content");
+            if (StrUtil.isNotBlank(content)) {
+                clean.add(message(role, content, null));
+            }
+        }
         // 保留system提示词 + 最近memorySize条消息，防止上下文无限膨胀
+        int from = Math.max(1, clean.size() - aiProperties.getMemorySize());
         List<Map<String, Object>> keep = new ArrayList<>();
-        keep.add(messages.get(0));
-        int from = Math.max(1, messages.size() - aiProperties.getMemorySize());
-        keep.addAll(messages.subList(from, messages.size()));
+        keep.add(clean.get(0));
+        keep.addAll(clean.subList(from, clean.size()));
         stringRedisTemplate.opsForValue().set(SESSION_KEY + sessionId,
                 JSONUtil.toJsonStr(keep), 30, TimeUnit.MINUTES);
     }

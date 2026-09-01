@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 8082  # 前端nginx占8081（原8080被sky-server占用），后端顺延为8082
 spring:
   application:
     name: hmdp
@@ -28,8 +28,9 @@ logging:
 # AI模块配置：任何OpenAI协议兼容的大模型服务均可（GLM/DeepSeek/OpenAI/本地服务）
 # 示例(智谱GLM): base-url: https://open.bigmodel.cn/api/paas/v4  model: glm-4-flash
 ai:
-  base-url: http://127.0.0.1:18080/v1
-  api-key: test-key
-  model: mock-model
+  # 本地mock LLM（tools/mock_llm.js）监听18081
+  base-url: https://nan.meta-api.vip/v1
+  api-key: ${AI_API_KEY:}
+  model: gpt-5.6-luna
   max-iterations: 6
   memory-size: 16
